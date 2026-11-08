@@ -67,10 +67,14 @@ https://gh.llkk.cc
 # /opt 所在持久化分区，仍可通过 OPENBOX_TMPDIR 指定外接存储等其它目录。
 # TMP_PARENT 在下面用 openbox_pick_tmp_parent 现挑(见那一段的说明),这里先留空
 TMP_PARENT=""
-# 升级要在安装目录所在分区暂存一份新的(两阶段换文件,新旧并存才能原子切换),装好的一份
-# 约 213MB,所以升级本身只需要约 213MB 空闲——不是安装那个 512MB(那是"装完还要留得下
-# 以后升级"的总量)。以前照抄 512MB 把只剩 495MB 的用户挡在升级门外(GitHub #11)。
-MIN_FREE_KB=$((300 * 1024))
+# An upgrade stages a new copy next to the old one on the install partition (two-phase swap, so the switch is
+# atomic), and by default the downloaded package lands on that partition too. The arm64 package downloads as about
+# 82MB and unpacks to about 183MB; on UBIFS (the /overlay of most OpenWrt routers) files take roughly half that in
+# flash. A 512MB-flash router such as the Cudy TR3000 has about 255MB left after installing, so the floor is 200MB
+# (PM, 2026-11-07) rather than 300MB. On a filesystem that does not compress, an upgrade with less room can still run
+# out of space midway; it then stops and leaves the existing install untouched. (Copying install.sh's 512MB here
+# once kept a router with 495MB free from upgrading, GitHub #11.)
+MIN_FREE_KB=$((200 * 1024))
 # 临时目录默认在持久化分区,这里只放下载下来的压缩包(实测约 106MB);
 # 解包目标不在这里(见下方 Important 3),所以这个阈值不需要覆盖解包后的体积。
 MIN_TMP_DOWNLOAD_KB=$((100 * 1024))
@@ -1241,7 +1245,7 @@ check_storage() {
     ''|*[!0-9]*) die "无法检测可用存储空间(df 命令输出异常)。" ;;
   esac
   if [ "$kb" -lt "$MIN_FREE_KB" ]; then
-    die "可用存储不足:检测到约 $((kb / 1024))MB,升级至少需要 300MB 可用空间。"
+    die "可用存储不足:检测到约 $((kb / 1024))MB,升级至少需要 $((MIN_FREE_KB / 1024))MB 可用空间。"
   fi
 }
 
